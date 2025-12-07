@@ -39,14 +39,12 @@ docker compose down -v
 После `docker login` можно запушить собранные образы:
 ```bash
 docker compose build
-docker tag cloud-hw-app:latest <your-dockerhub-username>/cloud-hw-app:latest
-docker tag cloud-hw-db:latest <your-dockerhub-username>/cloud-hw-db:latest
-docker push <your-dockerhub-username>/cloud-hw-app:latest
-docker push <your-dockerhub-username>/cloud-hw-db:latest
+docker tag cloud-hw-app:latest captopgrade/cloud_hw:app
+docker tag cloud-hw-db:latest captopgrade/cloud_hw:db
+docker push captopgrade/cloud_hw:app
+docker push captopgrade/cloud_hw:db
 ```
-Пример ссылок (замените `<your-dockerhub-username>`):
-- API: https://hub.docker.com/r/<your-dockerhub-username>/cloud-hw-app
-- DB: https://hub.docker.com/r/<your-dockerhub-username>/cloud-hw-db
+Репозиторий: https://hub.docker.com/repository/docker/captopgrade/cloud_hw/general
 
 ## Переменные окружения
 Заданы в `docker-compose.yml`:
