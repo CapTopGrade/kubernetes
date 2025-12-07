@@ -1,11 +1,11 @@
 # Backend + Frontend в Kubernetes
 
-Пример деплоя простого стека: Flask‑backend с Postgres и лёгкий frontend на Express, который проксирует запросы к backend. Все манифесты лежат в `k8s/` и используют `imagePullPolicy: IfNotPresent`, поэтому можно работать с локально собранными образами.
+Пример деплоя стека: Flask‑backend с Postgres и лёгкий frontend на Express, который проксирует запросы к backend. Все манифесты лежат в `k8s/` и используют `imagePullPolicy: IfNotPresent`, поэтому можно работать с локально собранными образами.
 
 ## Состав
 - Backend (`app/`): Flask API, эндпоинты `/healthz` и `/contacts`, подключается к Postgres.
 - Frontend (`frontend/`): Express‑сервис, слушает внешний порт и отправляет запросы на backend (`GET /` -> `/contacts`, `GET /healthz` -> `/healthz`).
-- Postgres (`db/` или `postgres:16-alpine`): инициализируется скриптом `init-db.sql`, таблица `contacts` с тестовыми данными.
+- Postgres (`postgres:16-alpine`): инициализируется скриптом `init-db.sql` из `k8s/db.yaml`, таблица `contacts` с тестовыми данными.
 - K8s: Deployment/Service для каждой части. Frontend Service — `LoadBalancer`, backend — `ClusterIP`, база — `ClusterIP`.
 
 ## Подготовка образов
@@ -13,9 +13,6 @@
 # Собрать локальные образы
 docker build -t cloud-hw-backend:latest ./app
 docker build -t cloud-hw-frontend:latest ./frontend
-
-# (Опционально, для docker-compose) образ базы
-docker build -t cloud-hw-db:latest ./db
 
 # Если используете minikube/kind, загрузите локальные образы в кластер
 minikube image load cloud-hw-backend:latest
@@ -66,5 +63,4 @@ kubectl delete -f k8s/frontend-service.yaml -f k8s/frontend-deployment.yaml \
 ```
 
 ## Дополнительно
-- Локально без Kubernetes можно поднять стек через `docker compose up --build -d` (оставлен старый `docker-compose.yml`).
 - Настройки базы: `POSTGRES_USER=cloud`, `POSTGRES_PASSWORD=cloudpass`, `POSTGRES_DB=contacts`. Backend берет их из переменных окружения (`DB_*`).
