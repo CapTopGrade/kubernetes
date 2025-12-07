@@ -1,0 +1,40 @@
+version: "3.9"
+
+services:
+  db:
+    build: ./db
+    image: cloud-hw-db:latest
+    container_name: cloud_hw_db
+    environment:
+      POSTGRES_USER: cloud
+      POSTGRES_PASSWORD: cloudpass
+      POSTGRES_DB: contacts
+    ports:
+      - "5432:5432"
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cloud -d contacts"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+  app:
+    build: ./app
+    image: cloud-hw-app:latest
+    container_name: cloud_hw_app
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DB_HOST: db
+      DB_PORT: "5432"
+      DB_NAME: contacts
+      DB_USER: cloud
+      DB_PASSWORD: cloudpass
+    ports:
+      - "8000:8000"
+
+volumes:
+  db_data:
