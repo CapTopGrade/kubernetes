@@ -1,52 +1,70 @@
-# Two-container demo (API + Postgres)
+# Backend + Frontend в Kubernetes
 
-Демонстрация сети из двух Docker-контейнеров: входная точка на Flask запрашивает данные из Postgres. Данные сохраняются между перезапусками благодаря volume `db_data`.
+Пример деплоя простого стека: Flask‑backend с Postgres и лёгкий frontend на Express, который проксирует запросы к backend. Все манифесты лежат в `k8s/` и используют `imagePullPolicy: IfNotPresent`, поэтому можно работать с локально собранными образами.
 
-## Структура
-- `app/` — Flask API, подключается к БД и отдает `GET /contacts`.
-- `db/` — образ Postgres с первоначальным дампом `init-db.sql`.
-- `docker-compose.yml` — сборка и запуск двух сервисов, проброс портов 8000 (API) и 5432 (DB).
+## Состав
+- Backend (`app/`): Flask API, эндпоинты `/healthz` и `/contacts`, подключается к Postgres.
+- Frontend (`frontend/`): Express‑сервис, слушает внешний порт и отправляет запросы на backend (`GET /` -> `/contacts`, `GET /healthz` -> `/healthz`).
+- Postgres (`db/` или `postgres:16-alpine`): инициализируется скриптом `init-db.sql`, таблица `contacts` с тестовыми данными.
+- K8s: Deployment/Service для каждой части. Frontend Service — `LoadBalancer`, backend — `ClusterIP`, база — `ClusterIP`.
 
-## Быстрый старт
+## Подготовка образов
 ```bash
-# Сборка и запуск
-docker compose up --build -d
+# Собрать локальные образы
+docker build -t cloud-hw-backend:latest ./app
+docker build -t cloud-hw-frontend:latest ./frontend
 
-# Проверка, что API доступен
-curl http://localhost:8000/contacts
+# (Опционально, для docker-compose) образ базы
+docker build -t cloud-hw-db:latest ./db
 
-# Логи API
-docker compose logs -f app
-
-# Остановка, данные остаются (volume db_data)
-docker compose down
+# Если используете minikube/kind, загрузите локальные образы в кластер
+minikube image load cloud-hw-backend:latest
+minikube image load cloud-hw-frontend:latest
 ```
 
-Повторный запуск `docker compose up -d` использует те же данные в `db_data`. Чтобы сбросить БД и volume:
+## Деплой в Kubernetes
 ```bash
-docker compose down -v
+# Применить все манифесты
+kubectl apply -f k8s/db.yaml \
+  -f k8s/backend-deployment.yaml -f k8s/backend-service.yaml \
+  -f k8s/frontend-deployment.yaml -f k8s/frontend-service.yaml
+
+# Проверить, что поды поднялись
+kubectl get pods
+kubectl get svc
 ```
 
-## Проверка персистентности
-1. Запустите стек: `docker compose up --build -d`
-2. Вставьте новую запись (пример):  
-   `docker compose exec db psql -U cloud -d contacts -c "INSERT INTO contacts (name, email, city) VALUES ('New User','new@example.com','Berlin');"`
-3. Остановите сервисы: `docker compose down`
-4. Поднимите снова: `docker compose up -d`
-5. Запросите данные: `curl http://localhost:8000/contacts` — новая запись останется.
+- Backend развернут в 2 репликах, доступен по сервису `backend:8000` только внутри кластера.
+- Frontend доступен снаружи через сервис `frontend` (`LoadBalancer` на порту 80). В кластерах без внешнего LB используйте `kubectl port-forward service/frontend 8080:80` или `minikube service frontend --url`.
 
-## Docker Hub (шаблон ссылок)
-После `docker login` можно запушить собранные образы:
+## Тесты и проверки
 ```bash
-docker compose build
-docker tag cloud-hw-app:latest captopgrade/cloud_hw:app
-docker tag cloud-hw-db:latest captopgrade/cloud_hw:db
-docker push captopgrade/cloud_hw:app
-docker push captopgrade/cloud_hw:db
-```
-Репозиторий: https://hub.docker.com/repository/docker/captopgrade/cloud_hw/general
+# Порт‑форвард, если нет внешнего IP
+kubectl port-forward service/frontend 8080:80
 
-## Переменные окружения
-Заданы в `docker-compose.yml`:
-- DB: `POSTGRES_USER=cloud`, `POSTGRES_PASSWORD=cloudpass`, `POSTGRES_DB=contacts`
-- API: `DB_HOST=db`, `DB_PORT=5432`, `DB_NAME=contacts`, `DB_USER=cloud`, `DB_PASSWORD=cloudpass`
+# Проверить маршруты frontend (проверяет backend и БД)
+curl http://localhost:8080/
+curl http://localhost:8080/healthz
+
+# Проверить backend напрямую (изнутри кластера или через port-forward)
+kubectl port-forward service/backend 18000:8000
+curl http://localhost:18000/contacts
+```
+
+## Структура манифестов
+- `k8s/db.yaml` — PVC + ConfigMap с `init-db.sql` + Deployment Postgres + Service `db`.
+- `k8s/backend-deployment.yaml` — Deployment backend (2 реплики, liveness/readiness `/healthz`).
+- `k8s/backend-service.yaml` — ClusterIP сервис `backend:8000`.
+- `k8s/frontend-deployment.yaml` — Deployment frontend (переменная `BACKEND_URL=http://backend:8000`).
+- `k8s/frontend-service.yaml` — LoadBalancer сервис для внешнего доступа (порт 80 -> 8080).
+
+## Остановка
+```bash
+kubectl delete -f k8s/frontend-service.yaml -f k8s/frontend-deployment.yaml \
+  -f k8s/backend-service.yaml -f k8s/backend-deployment.yaml \
+  -f k8s/db.yaml
+```
+
+## Дополнительно
+- Локально без Kubernetes можно поднять стек через `docker compose up --build -d` (оставлен старый `docker-compose.yml`).
+- Настройки базы: `POSTGRES_USER=cloud`, `POSTGRES_PASSWORD=cloudpass`, `POSTGRES_DB=contacts`. Backend берет их из переменных окружения (`DB_*`).

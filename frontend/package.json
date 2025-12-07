@@ -1,0 +1,13 @@
+{
+  "name": "cloud-frontend",
+  "version": "1.0.0",
+  "description": "Simple frontend that proxies requests to the backend service",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
